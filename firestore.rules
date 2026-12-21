@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow read: if isSignedIn() && (request.auth.uid == customerId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == customerId;
+      allow update: if isSignedIn() && (request.auth.uid == customerId || isAdmin());
+    }
+
+    match /customer_addresses/{addressId} {
+      allow read, write: if isSignedIn() && (resource == null || resource.data.user_id == request.auth.uid || isAdmin());
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /promotions/{promoId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
+    }
+
+    match /inventory_movements/{movementId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /feedback/{feedbackId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if isAdmin();
+    }
+
+    match /notification_logs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /station_settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

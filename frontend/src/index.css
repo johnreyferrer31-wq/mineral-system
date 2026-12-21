@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #F5F9FC;
+    color: #0f172a;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#0875B9] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#064B7A] focus:outline-none focus:ring-2 focus:ring-[#0875B9]/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#0875B9]/30 bg-[#EAF6FF] px-5 py-2.5 text-sm font-semibold text-[#064B7A] transition-all hover:bg-[#0875B9]/10 focus:outline-none focus:ring-2 focus:ring-[#0875B9]/30 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-all hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200;
+  }
+  .card {
+    @apply rounded-2xl border border-slate-100 bg-white shadow-sm;
+  }
+  .input-field {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-colors focus:border-[#0875B9] focus:outline-none focus:ring-2 focus:ring-[#0875B9]/20;
+  }
+}
