@@ -18,11 +18,23 @@ service cloud.firestore {
     match /customers/{customerId} {
       allow read: if isSignedIn() && (request.auth.uid == customerId || isAdmin());
       allow create: if isSignedIn() && request.auth.uid == customerId;
-      allow update: if isSignedIn() && (request.auth.uid == customerId || isAdmin());
+      allow update: if isAdmin() ||
+        (isSignedIn() &&
+          request.auth.uid == customerId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['full_name', 'phone', 'updated_at']));
     }
 
     match /customer_addresses/{addressId} {
-      allow read, write: if isSignedIn() && (resource == null || resource.data.user_id == request.auth.uid || isAdmin());
+      allow read: if isAdmin() ||
+        (isSignedIn() && resource.data.user_id == request.auth.uid);
+      allow create: if isAdmin() ||
+        (isSignedIn() && request.resource.data.user_id == request.auth.uid);
+      allow update: if isAdmin() ||
+        (isSignedIn() &&
+          resource.data.user_id == request.auth.uid &&
+          request.resource.data.user_id == request.auth.uid);
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.user_id == request.auth.uid);
     }
 
     match /products/{productId} {
@@ -36,9 +48,28 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
+      allow read: if isAdmin() ||
+        (isSignedIn() && resource.data.user_id == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
+      allow update: if isAdmin() ||
+        (isSignedIn() &&
+          resource.data.user_id == request.auth.uid &&
+          (
+            (
+              resource.data.status == 'Pending' &&
+              request.resource.data.status == 'Cancelled' &&
+              resource.data.inventory_deducted == false &&
+              request.resource.data.inventory_deducted == false &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'status_history', 'updated_at'])
+            ) ||
+            (
+              resource.data.status == 'Completed' &&
+              resource.data.has_feedback == false &&
+              request.resource.data.has_feedback == true &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['has_feedback'])
+            )
+          ));
     }
 
     match /inventory_movements/{movementId} {

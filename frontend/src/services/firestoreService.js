@@ -530,12 +530,14 @@ export async function getOrders({ userId = null, status = 'All', fulfillmentType
   return sortByDateDesc(list);
 }
 
-export async function trackOrderByNumber(orderNumber) {
+export async function trackOrderByNumber(orderNumber, { userId, isAdmin = false } = {}) {
   const firestore = ensureDb();
-  const q = query(
-    collection(firestore, 'orders'),
-    where('order_number', '==', orderNumber.trim().toUpperCase())
-  );
+  const constraints = [where('order_number', '==', orderNumber.trim().toUpperCase())];
+  if (!isAdmin) {
+    if (!userId) throw new Error('Sign in to track your order.');
+    constraints.push(where('user_id', '==', userId));
+  }
+  const q = query(collection(firestore, 'orders'), ...constraints);
   const snap = await getDocs(q);
   if (snap.empty) {
     throw new Error(`Order ${orderNumber} not found.`);

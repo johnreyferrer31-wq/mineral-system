@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { Search, CheckCircle2, Truck, Store, Clock } from 'lucide-react';
 import { trackOrderByNumber } from '../../services/firestoreService';
+import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDateTime } from '../../utils/format';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -13,6 +14,7 @@ export default function TrackOrderPage() {
   const { orderNumber: paramOrder } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
 
   const [query, setQuery] = useState(paramOrder || '');
   const [order, setOrder] = useState(null);
@@ -24,7 +26,7 @@ export default function TrackOrderPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await trackOrderByNumber(num);
+      const data = await trackOrderByNumber(num, { userId: user?.id, isAdmin });
       setOrder(data);
     } catch (err) {
       setOrder(null);
@@ -39,7 +41,7 @@ export default function TrackOrderPage() {
       setQuery(paramOrder);
       fetchOrder(paramOrder);
     }
-  }, [paramOrder]);
+  }, [paramOrder, user?.id, isAdmin]);
 
   const handleSearch = (e) => {
     e.preventDefault();

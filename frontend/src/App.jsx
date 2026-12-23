@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { RequireAuth, RequireAdmin } from './components/ProtectedRoute';
@@ -37,7 +37,7 @@ export default function App() {
   return (
     <AuthProvider>
       <CartProvider>
-        <BrowserRouter>
+        <HashRouter>
           <Routes>
             {/* Customer Routes */}
             <Route element={<CustomerLayout />}>
@@ -45,8 +45,22 @@ export default function App() {
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/products/:id" element={<ProductDetailsPage />} />
               <Route path="/cart" element={<CartPage />} />
-              <Route path="/track" element={<TrackOrderPage />} />
-              <Route path="/track/:orderNumber" element={<TrackOrderPage />} />
+              <Route
+                path="/track"
+                element={
+                  <RequireAuth>
+                    <TrackOrderPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/track/:orderNumber"
+                element={
+                  <RequireAuth>
+                    <TrackOrderPage />
+                  </RequireAuth>
+                }
+              />
               <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/admin/login" element={<LoginPage defaultRole="admin" />} />
@@ -109,7 +123,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </BrowserRouter>
+        </HashRouter>
       </CartProvider>
     </AuthProvider>
   );
