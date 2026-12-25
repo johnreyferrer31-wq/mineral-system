@@ -5,6 +5,7 @@ const STATUS_STYLES = {
   Confirmed: 'bg-sky-50 text-sky-700 border-sky-200',
   Preparing: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   'Out for Delivery': 'bg-blue-50 text-[#0875B9] border-blue-200',
+  Delivered: 'bg-cyan-50 text-cyan-700 border-cyan-200',
   'Ready for Pickup': 'bg-teal-50 text-teal-700 border-teal-200',
   Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Cancelled: 'bg-slate-100 text-slate-600 border-slate-200',

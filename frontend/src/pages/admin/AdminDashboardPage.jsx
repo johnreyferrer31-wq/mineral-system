@@ -7,6 +7,7 @@ import {
   Boxes,
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -233,7 +234,15 @@ export default function AdminDashboardPage() {
                   <td className="px-6 py-3.5 capitalize">{o.fulfillment_type}</td>
                   <td className="px-6 py-3.5 font-semibold">{formatCurrency(o.total_amount)}</td>
                   <td className="px-6 py-3.5">
-                    <StatusBadge status={o.status} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={o.status} />
+                      {o.received_confirmed && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Customer Confirmed Receipt
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-6 py-3.5 text-xs text-slate-500">{formatDateTime(o.created_at)}</td>
                 </tr>

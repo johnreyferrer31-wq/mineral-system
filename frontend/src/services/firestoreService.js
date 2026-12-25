@@ -381,6 +381,7 @@ const STOCK_DEDUCT_STATUSES = [
   'Confirmed',
   'Preparing',
   'Out for Delivery',
+  'Delivered',
   'Ready for Pickup',
   'Completed',
 ];
@@ -389,6 +390,7 @@ const SMS_NOTIFY_STATUSES = [
   'Confirmed',
   'Preparing',
   'Out for Delivery',
+  'Delivered',
   'Ready for Pickup',
   'Completed',
 ];
@@ -401,6 +403,8 @@ function buildSmsText(orderNumber, status) {
       return `AquaPure: Your order ${orderNumber} is now being PREPARED and sanitized at our station.`;
     case 'Out for Delivery':
       return `AquaPure: Our rider is OUT FOR DELIVERY with your order ${orderNumber}. Please prepare cash payment.`;
+    case 'Delivered':
+      return `AquaPure: Your order ${orderNumber} has been DELIVERED. Please confirm receipt in your AquaPure account.`;
     case 'Ready for Pickup':
       return `AquaPure: Good news! Order ${orderNumber} is now READY FOR PICKUP at our station.`;
     case 'Completed':
@@ -665,6 +669,145 @@ export async function cancelCustomerOrder(orderId, userId) {
   if (order.user_id !== userId) throw new Error('Access denied.');
   if (order.status !== 'Pending') throw new Error('Only Pending orders can be cancelled.');
   return updateOrderStatus(orderId, 'Cancelled', 'Cancelled by customer.', userId);
+}
+
+export async function confirmOrderReceived(orderId, userId) {
+  const firestore = ensureDb();
+  const orderRef = doc(firestore, 'orders', orderId);
+  const orderSnap = await getDoc(orderRef);
+  if (!orderSnap.exists()) throw new Error('Order not found.');
+  const order = orderSnap.data();
+  if (order.user_id !== userId) throw new Error('Access denied.');
+
+  const allowedStatuses = ['Delivered', 'Ready for Pickup', 'Completed'];
+  if (!allowedStatuses.includes(order.status)) {
+    throw new Error('Only Delivered, Ready for Pickup, or Completed orders can be confirmed as received.');
+  }
+  if (order.received_confirmed) {
+    return { id: orderId, ...order };
+  }
+
+  const nowIso = new Date().toISOString();
+  if (order.status !== 'Completed') {
+    await updateOrderStatus(orderId, 'Completed', 'Customer confirmed order received.', userId);
+    await updateDoc(orderRef, {
+      received_confirmed: true,
+      received_at: nowIso,
+      updated_at: nowIso,
+    });
+  } else {
+    const nextHistory = [
+      ...(order.status_history || []),
+      {
+        id: String(Date.now()),
+        status: 'Completed',
+        remarks: 'Customer confirmed order received.',
+        changed_by: userId,
+        created_at: nowIso,
+      },
+    ];
+    await updateDoc(orderRef, {
+      received_confirmed: true,
+      received_at: nowIso,
+      status_history: nextHistory,
+      updated_at: nowIso,
+    });
+  }
+
+  await addDoc(collection(firestore, 'notification_logs'), {
+    order_id: orderId,
+    order_number: order.order_number,
+    user_id: userId,
+    recipient_phone: order.contact_phone || '',
+    event_type: 'Customer Confirmed Receipt',
+    message: `Customer ${order.contact_name || order.customer_name || ''} confirmed receipt of order ${order.order_number}.`,
+    status: 'sent',
+    provider_response: 'Recorded in AquaPure Admin Dashboard.',
+    created_at: nowIso,
+  });
+
+  const updatedSnap = await getDoc(orderRef);
+  return { id: updatedSnap.id, ...updatedSnap.data() };
+}
+
+export async function reportOrderConcern(orderId, userId, concernMessage) {
+  const firestore = ensureDb();
+  const trimmed = String(concernMessage || '').trim();
+  if (!trimmed) {
+    throw new Error('Please describe your concern before submitting.');
+  }
+
+  const orderRef = doc(firestore, 'orders', orderId);
+  const orderSnap = await getDoc(orderRef);
+  if (!orderSnap.exists()) throw new Error('Order not found.');
+  const order = orderSnap.data();
+  if (order.user_id !== userId) throw new Error('Access denied.');
+
+  const nowIso = new Date().toISOString();
+  const nextHistory = [
+    ...(order.status_history || []),
+    {
+      id: String(Date.now()),
+      status: order.status,
+      remarks: `Customer reported a concern: ${trimmed}`,
+      changed_by: userId,
+      created_at: nowIso,
+    },
+  ];
+
+  await updateDoc(orderRef, {
+    has_concern: true,
+    concern_message: trimmed,
+    concern_status: 'Open',
+    concern_reported_at: nowIso,
+    status_history: nextHistory,
+    updated_at: nowIso,
+  });
+
+  await addDoc(collection(firestore, 'notification_logs'), {
+    order_id: orderId,
+    order_number: order.order_number,
+    user_id: userId,
+    recipient_phone: order.contact_phone || '',
+    event_type: 'Order Concern Reported',
+    message: `Concern for order ${order.order_number} from ${order.contact_name || order.customer_name || 'Customer'}: ${trimmed}`,
+    status: 'sent',
+    provider_response: 'Recorded in AquaPure Admin Dashboard.',
+    created_at: nowIso,
+  });
+
+  const updatedSnap = await getDoc(orderRef);
+  return { id: updatedSnap.id, ...updatedSnap.data() };
+}
+
+export async function resolveOrderConcern(orderId, adminId) {
+  const firestore = ensureDb();
+  const orderRef = doc(firestore, 'orders', orderId);
+  const orderSnap = await getDoc(orderRef);
+  if (!orderSnap.exists()) throw new Error('Order not found.');
+  const order = orderSnap.data();
+
+  const nowIso = new Date().toISOString();
+  const nextHistory = [
+    ...(order.status_history || []),
+    {
+      id: String(Date.now()),
+      status: order.status,
+      remarks: 'Admin marked customer concern as Resolved.',
+      changed_by: adminId || null,
+      created_at: nowIso,
+    },
+  ];
+
+  await updateDoc(orderRef, {
+    concern_status: 'Resolved',
+    concern_resolved_at: nowIso,
+    status_history: nextHistory,
+    updated_at: nowIso,
+  });
+
+  const updatedSnap = await getDoc(orderRef);
+  return { id: updatedSnap.id, ...updatedSnap.data() };
 }
 
 // ---------------- INVENTORY ----------------

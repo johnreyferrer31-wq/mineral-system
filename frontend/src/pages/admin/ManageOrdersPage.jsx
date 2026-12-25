@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Search, CheckCircle2 } from 'lucide-react';
-import { getOrders, updateOrderStatus } from '../../services/firestoreService';
+import { Search, CheckCircle2, AlertCircle } from 'lucide-react';
+import { getOrders, updateOrderStatus, resolveOrderConcern } from '../../services/firestoreService';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDateTime } from '../../utils/format';
 import StatusBadge from '../../components/StatusBadge';
@@ -13,6 +13,7 @@ const ORDER_STATUSES = [
   'Confirmed',
   'Preparing',
   'Out for Delivery',
+  'Delivered',
   'Ready for Pickup',
   'Completed',
   'Cancelled',
@@ -80,6 +81,18 @@ export default function ManageOrdersPage() {
       setPendingUpdate(null);
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const handleResolveConcern = async (order) => {
+    setError('');
+    setToast('');
+    try {
+      await resolveOrderConcern(order.id, user?.id);
+      setToast(`Concern for order ${order.order_number} marked as Resolved.`);
+      await loadOrders();
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -155,6 +168,18 @@ export default function ManageOrdersPage() {
                       {order.order_number}
                     </span>
                     <StatusBadge status={order.status} />
+                    {order.received_confirmed && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Customer Confirmed Receipt
+                      </span>
+                    )}
+                    {order.has_concern && order.concern_status !== 'Resolved' && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                        <AlertCircle className="h-3.5 w-3.5" />
+                        Concern Reported
+                      </span>
+                    )}
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-slate-700">
                       {order.fulfillment_type}
                     </span>
@@ -169,6 +194,28 @@ export default function ManageOrdersPage() {
                   )}
                   {order.notes && (
                     <p className="mt-1 text-xs italic text-slate-500">Note: {order.notes}</p>
+                  )}
+                  {order.received_confirmed && order.received_at && (
+                    <p className="mt-1 text-xs font-semibold text-emerald-700">
+                      Customer confirmed received on {formatDateTime(order.received_at)}
+                    </p>
+                  )}
+                  {order.has_concern && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      <span>
+                        <strong>Customer Concern ({order.concern_status || 'Open'}):</strong>{' '}
+                        {order.concern_message}
+                      </span>
+                      {order.concern_status !== 'Resolved' && (
+                        <button
+                          type="button"
+                          onClick={() => handleResolveConcern(order)}
+                          className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                        >
+                          Mark Resolved
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 

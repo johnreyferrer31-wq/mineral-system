@@ -1,22 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Eye, XCircle } from 'lucide-react';
-import { getOrders, cancelCustomerOrder } from '../../services/firestoreService';
+import { ClipboardList, Eye, XCircle, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  getOrders,
+  cancelCustomerOrder,
+  confirmOrderReceived,
+  reportOrderConcern,
+} from '../../services/firestoreService';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDateTime } from '../../utils/format';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import ConfirmModal from '../../components/ConfirmModal';
+import OrderConcernModal from '../../components/OrderConcernModal';
 
-const ACTIVE_STATUSES = ['Pending', 'Confirmed', 'Preparing', 'Out for Delivery', 'Ready for Pickup'];
+const ACTIVE_STATUSES = [
+  'Pending',
+  'Confirmed',
+  'Preparing',
+  'Out for Delivery',
+  'Delivered',
+  'Ready for Pickup',
+];
 
 export default function MyOrdersPage() {
   const { user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const [receiveTarget, setReceiveTarget] = useState(null);
+  const [confirmingReceive, setConfirmingReceive] = useState(false);
+  const [concernTarget, setConcernTarget] = useState(null);
+  const [submittingConcern, setSubmittingConcern] = useState(false);
 
   const loadOrders = async () => {
     if (!user?.id) return;
@@ -50,6 +68,42 @@ export default function MyOrdersPage() {
     }
   };
 
+  const handleConfirmReceive = async () => {
+    if (!receiveTarget) return;
+    setConfirmingReceive(true);
+    setError('');
+    setSuccess('');
+    try {
+      await confirmOrderReceived(receiveTarget.id, user.id);
+      setSuccess(`Order ${receiveTarget.order_number} marked as received. Thank you!`);
+      setReceiveTarget(null);
+      await loadOrders();
+    } catch (err) {
+      setError(err.message);
+      setReceiveTarget(null);
+    } finally {
+      setConfirmingReceive(false);
+    }
+  };
+
+  const handleSubmitConcern = async (concernMessage) => {
+    if (!concernTarget) return;
+    setSubmittingConcern(true);
+    setError('');
+    setSuccess('');
+    try {
+      await reportOrderConcern(concernTarget.id, user.id, concernMessage);
+      setSuccess(`Your concern for order ${concernTarget.order_number} has been sent to the owner.`);
+      setConcernTarget(null);
+      await loadOrders();
+    } catch (err) {
+      setError(err.message);
+      setConcernTarget(null);
+    } finally {
+      setSubmittingConcern(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -63,6 +117,13 @@ export default function MyOrdersPage() {
           View Order History
         </Link>
       </div>
+
+      {success && (
+        <div className="mt-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-700">
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
+          {success}
+        </div>
+      )}
 
       {error && (
         <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
@@ -119,7 +180,7 @@ export default function MyOrdersPage() {
                   ))}
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Link
                     to={`/track/${order.order_number}`}
                     className="btn-secondary !px-3.5 !py-2 text-xs"
@@ -127,6 +188,27 @@ export default function MyOrdersPage() {
                     <Eye className="h-3.5 w-3.5" />
                     Track Progress
                   </Link>
+                  {(order.status === 'Delivered' || order.status === 'Ready for Pickup') &&
+                    !order.received_confirmed && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setReceiveTarget(order)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Confirm Order Received
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConcernTarget(order)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+                        >
+                          <AlertCircle className="h-3.5 w-3.5" />
+                          Not Received / Contact Owner
+                        </button>
+                      </>
+                    )}
                   {order.status === 'Pending' && (
                     <button
                       type="button"
@@ -139,6 +221,11 @@ export default function MyOrdersPage() {
                   )}
                 </div>
               </div>
+              {order.has_concern && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+                  <strong>Concern ({order.concern_status || 'Open'}):</strong> {order.concern_message}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -153,6 +240,24 @@ export default function MyOrdersPage() {
         loading={cancelling}
         onConfirm={handleConfirmCancel}
         onCancel={() => setCancelTarget(null)}
+      />
+
+      <ConfirmModal
+        open={!!receiveTarget}
+        title="Confirm Order Received"
+        message={`Have you received order ${receiveTarget?.order_number}? This will notify the admin and mark your order as Completed.`}
+        confirmLabel="Yes, Order Received"
+        loading={confirmingReceive}
+        onConfirm={handleConfirmReceive}
+        onCancel={() => setReceiveTarget(null)}
+      />
+
+      <OrderConcernModal
+        open={!!concernTarget}
+        order={concernTarget}
+        loading={submittingConcern}
+        onSubmit={handleSubmitConcern}
+        onClose={() => setConcernTarget(null)}
       />
     </div>
   );
